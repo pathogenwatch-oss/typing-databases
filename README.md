@@ -150,16 +150,42 @@ uv run download_schemes
 
 This command will download all the schemes into a local directory.
 
-To download public-only PubMLST or Pasteur schemes, omit credentials for that host:
+Useful downloader options:
+
+| Option | Description | Default |
+|--------|-------------|---------|
+| `-s`, `--scheme` | Filter schemes by `shortname`. Can be repeated. | All schemes |
+| `-t`, `--type` | Filter schemes by `type`, e.g. `mlst` or `cgmlst`. | All types |
+| `-C`, `--config-dir` | Config directory containing `schemes.json` and `host_config.json`. | `config` |
+| `-F`, `--schemes-file-name` | Scheme JSON file name, relative to the config directory. | `schemes.json` |
+| `-S`, `--secrets-file` | Secrets file containing user credentials and consumer key/secret. | `secrets.json` |
+| `-C`, `--secrets-cache-file` | Secrets cache file. Prefer the long option when also setting `--config-dir`. | `secrets_cache.json` |
+| `-o`, `--output-dir` | Directory to download scheme files into. | `.` |
+| `-f`, `--output-schemes-file` | Output schemes metadata file. | `selected_schemes.json` |
+| `-l`, `--log-level` | Logging level. | `INFO` |
+
+To download one PubMLST or Pasteur scheme without authentication, omit credentials for that host:
 
 ```
-uv run download_schemes -S efaecalis
-uv run download_schemes -S lmonocytogenes
+uv run download_schemes -s efaecalis
+uv run download_schemes -s lmonocytogenes
+```
+
+To download every MLST scheme:
+
+```
+uv run download_schemes -t mlst
+```
+
+To use an alternate schemes file from the config directory:
+
+```
+uv run download_schemes --schemes-file-name test_schemes.json
 ```
 
 The script is "polite" and will download the schemes slowly. It will take an hour or more, even on a good internet
-connection. The metadata for the downloaded schemes, including the update timestamp and location within the produced
-image, is printed to STDOUT along with being written to `selected_schemes.json`.
+connection. Metadata for successful downloads, including the update timestamp and location within the produced image,
+is written to `selected_schemes.json` by default. Failed schemes are omitted from that file and reported to STDERR.
 
 ### Quick usage (docker)
 
@@ -170,7 +196,7 @@ and it doesn't need to be the date for this to work, but it does provide a handy
 
 ```
 docker build --rm \
-  --build-arg SCHEME="-S lmonocytogenes" \
+  --build-arg SCHEME="-s lmonocytogenes" \
   --build-arg BUILD_DATE=$(date +%Y-%m-%d) \
   --build-arg VERSION=3.0.0 \
   --secret id=secrets,src="$PWD/secrets.json" \
@@ -183,7 +209,7 @@ For public-only BIGSdb scheme builds, omit credentials for the selected host:
 
 ```
 docker build --rm \
-  --build-arg SCHEME="-S efaecalis" \
+  --build-arg SCHEME="-s efaecalis" \
   --build-arg BUILD_DATE=$(date +%Y-%m-%d) \
   --build-arg VERSION=3.0.0 \
   -t typing-databases:2024-12-31-efaecalis-public .
@@ -235,7 +261,7 @@ docker build --rm \
   --secret id=secrets,src="$PWD/secrets.json" \
   --cache-from type=local,src=cache_dir \
   --cache-to type=local,dest=cache_dir \
-  --build-arg SCHEME="-S lmonocytogenes" \
+  --build-arg SCHEME="-s lmonocytogenes" \
   -t typing-databases:24-07-01_lmonocytogenes_cgmlst .
 ```
 
@@ -248,7 +274,7 @@ docker build --rm \
   --secret id=secrets,src="$PWD/secrets.json" \
   --cache-from type=local,src=cache_dir \
   --cache-to type=local,dest=cache_dir \
-  --build-arg SCHEME="-S lmonocytogenes -S ecoli" \
+  --build-arg SCHEME="-s lmonocytogenes -s ecoli" \
   -t typing-databases:24-07-01_lmonocytogenes-ecoli_cgmlst .
 ```
 

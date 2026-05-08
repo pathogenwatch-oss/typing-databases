@@ -1,5 +1,6 @@
 import json
 import logging
+import sys
 from pathlib import Path
 from typing import Annotated, Any, Optional
 
@@ -26,10 +27,18 @@ def main(
     only: Annotated[
         Optional[list[str]],
         typer.Option(
-            "-S",
+            "-s",
             "--scheme",
             help="Filter schemes by 'shortname'.",
         ),
+    ] = None,
+    scheme_type: Annotated[
+        str,
+        typer.Option(
+            "--type",
+            "-t",
+            help="Filter schemes by 'type', e.g. 'mlst'",
+        )
     ] = None,
     config_dir: Annotated[
         Path,
@@ -42,10 +51,18 @@ def main(
             dir_okay=True,
         ),
     ] = Path("config"),
+    schemes_file_name: Annotated[
+        str,
+        typer.Option(
+            "-F",
+            "--schemes-file-name",
+            help="Name of the JSON file containing the schemes. Needs to be placed in the config directory.",
+        )
+    ] = "schemes.json",
     secrets_file: Annotated[
         Path,
         typer.Option(
-            "-s",
+            "-S",
             "--secrets-file",
             help="Path to the secrets file containing (at least) the user credentials and consumer key+secret",
             file_okay=True,
@@ -55,7 +72,7 @@ def main(
     secrets_cache_file: Annotated[
         Path,
         typer.Option(
-            "-c",
+            "-C",
             "--secrets-cache-file",
             help="Path to the secrets cache file (default: secrets_cache.json)",
             file_okay=True,
@@ -81,7 +98,7 @@ def main(
             file_okay=True,
             dir_okay=False,
         ),
-    ] = "selected_schemes.json",
+    ] = Path("selected_schemes.json"),
     log_level: Annotated[
         str,
         typer.Option(
@@ -94,7 +111,7 @@ def main(
 ) -> None:
     setup_logging(log_level)
 
-    schemes_file = config_dir / "schemes.json"
+    schemes_file = config_dir / schemes_file_name
 
     with open(schemes_file, "r") as f:
         logging.debug(f"Loading schemes from {schemes_file} into {output_dir}...")
@@ -108,12 +125,17 @@ def main(
             if any(wanted_scheme == scheme["shortname"] for wanted_scheme in only)
         ]
 
+    if scheme_type:
+        logging.info(f"Only downloading schemes of type: {scheme_type}")
+        schemes = [scheme for scheme in schemes if scheme["type"] == scheme_type]
+
     keycache = KeyCache(
         secrets_file=secrets_file,
         host_config_file=config_dir / "host_config.json",
         cache_file=secrets_cache_file,
     )
-    logging.debug(f"Keycache: {keycache}")
+
+    logging.debug(f"Key Cache: {keycache}")
     logging.info(f"Downloading {len(schemes)} schemes")
     download_schemes(output_dir, schemes, keycache, output_schemes_file)
 
@@ -134,13 +156,13 @@ def download_schemes(
     output_dir: Path,
     schemes: list[dict[str, Any]],
     keycache: KeyCache,
-    output_schemes_file: Path = None,
+    output_schemes_file: Path,
 ):
-    host_names = {"pubmlst": "PubMLST", "pasteur": "Pasteur"}
+    host_names: dict[str, str] = {"pubmlst": "PubMLST", "pasteur": "Pasteur"}
     output_dir.mkdir(parents=True, exist_ok=True)
     for scheme in schemes:
         logging.info(f"Downloading {scheme['shortname']}")
-        host = scheme.get("host")
+        host: str = scheme.get("host", "")
         if host in host_names and not keycache.can_authenticate(host):
             logging.warning(
                 f"Downloading {scheme['shortname']} from {host_names[host]} without "
@@ -153,10 +175,14 @@ def download_schemes(
             scheme["last_updated"] = timestamp
         except Exception as e:
             logging.error(f"Error downloading {scheme['shortname']}: {str(e)}")
-            raise e
+            scheme["status"] = "failed"
+
+    failed_schemes = [scheme for scheme in schemes if scheme.get("status","") == "failed"]
+    successful_schemes = [scheme for scheme in schemes if scheme.get("status", "") != "failed"]
     with open(output_schemes_file, "w") as f_out:
-        json.dump({"schemes": schemes}, f_out)
+        json.dump({"schemes": successful_schemes}, f_out)
         logging.debug(json.dumps({"schemes": schemes}))
+    print(json.dumps({"Failed schemes": failed_schemes}), file=sys.stderr)
 
 
 def read_access_keys(key_file: Path) -> dict[str, tuple[str, str]]:

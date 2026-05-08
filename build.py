@@ -23,6 +23,7 @@ docker = DockerClient(host="unix:///var/run/docker.sock")
 datestamp_format = "%Y-%m-%d"
 
 app = typer.Typer(pretty_exceptions_show_locals=False,pretty_exceptions_short=False)
+default_secrets_file = Path("secrets.json")
 
 def get_version_from_pyproject() -> str:
     try:
@@ -39,7 +40,7 @@ def build_image(
     tag_base: str,
     scheme: dict[str, Any],
     cache_dir: Path,
-    secrets_file: Path,
+    secrets_file: Path | None,
     version: str,
 ) -> str:
     tag = f"{image_name}:{tag_base}-{scheme['shortname']}"
@@ -50,15 +51,19 @@ def build_image(
         "VERSION": version
     }
 
+    build_options = {}
+    if secrets_file is not None:
+        build_options["secrets"] = [f'id=secrets,src={secrets_file.absolute()}']
+
     result = docker.build(
         ".",
         tags=[tag],
         build_args=build_args,
         cache_from=[{"type": "local", "src": str(cache_dir)}],
         cache_to=f"type=local,dest={cache_dir}",
-        secrets=[f'id=secrets,src={secrets_file.absolute()}'],
         progress="plain",
-        load=True
+        load=True,
+        **build_options,
     )
 
     print(result, file=sys.stderr)
@@ -112,14 +117,23 @@ def build(
     secrets_file: Annotated[
         Path,
         typer.Option(
-            "-S", "--secrets-file", exists=True, file_okay=True, dir_okay=False
+            "-S", "--secrets-file", file_okay=True, dir_okay=False
         ),
-    ] = Path("secrets.json"),
+    ] = default_secrets_file,
     cache_dir: Annotated[
         Path, typer.Option("-C", "--cache-dir", file_okay=False, dir_okay=True)
     ] = Path("cache_dir"),
 ) -> None:
     cache_dir.mkdir(parents=True, exist_ok=True)
+
+    if not secrets_file.exists():
+        if secrets_file != default_secrets_file:
+            raise typer.BadParameter(f"Secrets file does not exist: {secrets_file}")
+        print(
+            f"Secrets file not found: {secrets_file}. Building without authentication.",
+            file=sys.stderr,
+        )
+        secrets_file = None
     
     version = get_version_from_pyproject()
     
@@ -131,14 +145,21 @@ def build(
                 or (selection is None and scheme_type is None)
             ):
                 print(f"Building scheme {scheme['shortname']}", file=sys.stderr)
-                image_name = build_image(
-                    image_base_name,
-                    image_tag,
-                    scheme,
-                    cache_dir,
-                    secrets_file,
-                    version
-                )
+                try:
+                    image_name = build_image(
+                        image_base_name,
+                        image_tag,
+                        scheme,
+                        cache_dir,
+                        secrets_file,
+                        version
+                    )
+                except Exception as e:
+                    print(
+                        f"Failed to build scheme {scheme['shortname']}: {e}",
+                        file=sys.stderr,
+                    )
+                    continue
                 print(
                     f"{scheme['shortname']},{image_tag},{image_name}",
                     file=sys.stdout,
