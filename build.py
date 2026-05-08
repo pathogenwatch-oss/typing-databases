@@ -117,7 +117,11 @@ def build(
     secrets_file: Annotated[
         Path,
         typer.Option(
-            "-S", "--secrets-file", file_okay=True, dir_okay=False
+            "-S",
+            "--secrets-file",
+            file_okay=True,
+            dir_okay=False,
+            help=f"If you want to build without authentication ensure {default_secrets_file} does not exist. "
         ),
     ] = default_secrets_file,
     cache_dir: Annotated[
@@ -134,9 +138,9 @@ def build(
             file=sys.stderr,
         )
         secrets_file = None
-    
+
     version = get_version_from_pyproject()
-    
+
     with open(scheme_file, "r") as sf:
         for scheme in json.load(sf)["schemes"]:
             if (
