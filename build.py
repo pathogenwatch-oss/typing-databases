@@ -46,7 +46,7 @@ def build_image(
     tag = f"{image_name}:{tag_base}-{scheme['shortname']}"
 
     build_args = {
-        "SCHEME": f'-S {scheme["shortname"]}',
+        "SCHEME": f'--scheme {scheme["shortname"]}',
         "BUILD_DATE": datetime.now().strftime(datestamp_format),
         "VERSION": version
     }
@@ -61,7 +61,7 @@ def build_image(
         build_args=build_args,
         cache_from=[{"type": "local", "src": str(cache_dir)}],
         cache_to=f"type=local,dest={cache_dir}",
-        progress="plain",
+        progress="auto",
         load=True,
         **build_options,
     )

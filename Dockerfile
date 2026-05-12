@@ -19,7 +19,7 @@ RUN uv pip install --system download_schemes-"${VERSION}"-py3-none-any.whl
 
 FROM code AS prod
 
-# e.g. "-S 485 -S 573"
+# e.g. "--scheme 485 --scheme 573"
 # This should be provided with the option flag even if only doing one.
 ARG SCHEME
 ENV SCHEME="${SCHEME}"
@@ -34,7 +34,7 @@ RUN --mount=type=secret,id=secrets \
     -o db  \
     --secrets-file /run/secrets/secrets  \
     --secrets-cache-file /cache/secrets_cache.json \
-    -l debug \
+    -l info \
     $([ -n "${SCHEME}" ] && echo ${SCHEME})
 
 ENTRYPOINT ["cat", "/selected_schemes.json"]
