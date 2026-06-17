@@ -40,12 +40,12 @@ def oauth_fetch(
         access_token=session_key[0],
         access_token_secret=session_key[1],
     )
-    response = session.get(url)
+    response = session.get(url, params={})
     if response.status_code == 301 or response.status_code == 401:
         logging.error(
             f"Session access denied. Attempting to regenerate keys as needed for {host}"
         )
-        keycache.delete_key("session", host)
+        keycache.delete_key("session", host, database)
         response = oauth_fetch(host, keycache, database, url)
     else:
         response.raise_for_status()
@@ -151,17 +151,35 @@ class PubmlstDownloader:
         else:
             self.__fetch = retry_fetch
 
+    @staticmethod
+    def _is_empty_response(response: requests.Response) -> bool:
+        text = response.text
+        return text is None or text.strip() in {"", "null"}
+
+    def _fetch(self, url: str) -> requests.Response:
+        response = self.__fetch(url)
+        if self._is_empty_response(response):
+            auth_mode = "authenticated" if self.authenticate else "unauthenticated"
+            raise ValueError(
+                f"Unexpected empty {auth_mode} response for {self.host} - "
+                f"{self.database}"
+            )
+        return response
+
     def download_loci(self) -> list[str]:
         logging.debug(f"Downloading loci for {self.name}...")
-        r = self.__fetch(self.loci_url)
+        r = self._fetch(self.loci_url)
+        loci_payload = json.loads(r.text)
+        if not isinstance(loci_payload, dict) or "loci" not in loci_payload:
+            raise ValueError(f"Unexpected loci response for {self.name}")
         loci: list[str] = []
         stem = f"{self.alleles_url}/"
-        for locus in json.loads(r.text)["loci"]:
+        for locus in loci_payload["loci"]:
             loci.append(locus.replace(stem, ""))
         return loci
 
     def download_profiles(self, out_dir: Path):
-        response = self.__fetch(f"{self.scheme_url}/profiles_csv")
+        response = self._fetch(f"{self.scheme_url}/profiles_csv")
 
         if response.status_code == 200:
             with open(out_dir / "profiles.tsv", "wb") as out_file:
@@ -174,8 +192,10 @@ class PubmlstDownloader:
     def fetch_timestamp(self):
         logging.debug(f"Fetching timestamp for {self.name}...")
         url = self.scheme_url
-        r = self.__fetch(url)
+        r = self._fetch(url)
         scheme_metadata = json.loads(r.text)
+        if not isinstance(scheme_metadata, dict):
+            raise ValueError(f"Unexpected scheme metadata response for {self.name}")
         return (
             scheme_metadata["last_updated"]
             if "last_updated" in scheme_metadata
@@ -200,7 +220,7 @@ class PubmlstDownloader:
             # Remove any existing file to deal with failed downloads.
             allele_file.unlink(missing_ok=True)
             with gzip.open(allele_file, "wt") as out_f:
-                response = self.__fetch(alleles_url)
+                response = self._fetch(alleles_url)
                 normalise_fasta(response.text, out_f)
 
         if self.type != "cgmlst":

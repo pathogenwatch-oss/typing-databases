@@ -108,6 +108,13 @@ def main(
             case_sensitive=False,
         ),
     ] = "INFO",
+    fail_on_error: Annotated[
+        bool,
+        typer.Option(
+            "--fail-on-error",
+            help="Exit with a non-zero status if any selected scheme fails.",
+        ),
+    ] = False,
 ) -> None:
     setup_logging(log_level)
 
@@ -137,7 +144,9 @@ def main(
 
     logging.debug(f"Key Cache: {keycache}")
     logging.info(f"Downloading {len(schemes)} schemes")
-    download_schemes(output_dir, schemes, keycache, output_schemes_file)
+    failed_schemes = download_schemes(output_dir, schemes, keycache, output_schemes_file)
+    if fail_on_error and failed_schemes:
+        raise typer.Exit(code=1)
 
 
 def download_scheme(
@@ -157,7 +166,7 @@ def download_schemes(
     schemes: list[dict[str, Any]],
     keycache: KeyCache,
     output_schemes_file: Path,
-):
+) -> list[dict[str, Any]]:
     host_names: dict[str, str] = {"pubmlst": "PubMLST", "pasteur": "Pasteur"}
     output_dir.mkdir(parents=True, exist_ok=True)
     for scheme in schemes:
@@ -183,6 +192,7 @@ def download_schemes(
         json.dump({"schemes": successful_schemes}, f_out)
         logging.debug(json.dumps({"schemes": schemes}))
     print(json.dumps({"Failed schemes": failed_schemes}), file=sys.stderr)
+    return failed_schemes
 
 
 def read_access_keys(key_file: Path) -> dict[str, tuple[str, str]]:

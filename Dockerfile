@@ -34,6 +34,7 @@ RUN --mount=type=secret,id=secrets \
     -o db  \
     --secrets-file /run/secrets/secrets  \
     --secrets-cache-file /cache/secrets_cache.json \
+    --fail-on-error \
     -l info \
     $([ -n "${SCHEME}" ] && echo ${SCHEME})
 
