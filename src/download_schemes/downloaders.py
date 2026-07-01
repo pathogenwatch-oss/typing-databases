@@ -179,7 +179,18 @@ class PubmlstDownloader:
         return loci
 
     def download_profiles(self, out_dir: Path):
-        response = self._fetch(f"{self.scheme_url}/profiles_csv")
+        profiles_url = f"{self.scheme_url}/profiles_csv"
+        try:
+            response = self._fetch(profiles_url)
+        except requests.HTTPError as e:
+            if e.response is not None and e.response.status_code == 404:
+                logging.warning(
+                    f"No profiles_csv endpoint found for {self.name}; writing an "
+                    "empty profiles.tsv"
+                )
+                (out_dir / "profiles.tsv").write_bytes(b"")
+                return
+            raise
 
         if response.status_code == 200:
             with open(out_dir / "profiles.tsv", "wb") as out_file:
