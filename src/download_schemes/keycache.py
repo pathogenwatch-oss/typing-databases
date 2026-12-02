@@ -1,5 +1,4 @@
 import dataclasses
-import hashlib
 import json
 import logging
 import re
@@ -414,11 +413,14 @@ class KeyCache:
     def __login_to_bigsdb(self, host):
         session = requests.Session()
         login_response = session.get(self.__host_config[host]["WEB_URL"])
-        login_form = BeautifulSoup(login_response.text, "html.parser").find("form")
+        login_response.raise_for_status()
+        soup = BeautifulSoup(login_response.text, "html.parser")
+        login_form = next(
+            (form for form in soup.find_all("form") if self.__is_login_form(form)),
+            None,
+        )
 
         if not login_form:
-            logger.debug(f"{BeautifulSoup(login_response.text, 'html.parser')}")
-            logger.error("Could not find login form")
             raise Exception(f"Failed to find login form for {host}")
 
         login_data = {
@@ -426,33 +428,32 @@ class KeyCache:
             for hidden_field in login_form.find_all("input", type="hidden")
         }
 
-        user_credentials = self.get_user_credentials(host)
-        hashed_password = hashlib.md5(
-            (
-                user_credentials[1].strip()
-                + user_credentials[0].strip()
-            ).encode()
-        ).hexdigest()
+        domain = login_form.select_one('select[name="db"]')
+        if domain is None:
+            login_data.update(self.__host_config[host]["LOGIN_DB"])
+        else:
+            option = domain.select_one("option[selected]") or domain.find("option")
+            if option is not None:
+                login_data["db"] = option["value"]
 
+        username, password = self.get_user_credentials(host)
         login_data.update(
-            {
-                "user": user_credentials[0].strip(),
-                "password": hashed_password,
-                "submit": "Log in",
-                "page": "user",
-            }
-            | self.__host_config[host]["LOGIN_DB"]
+            user=username.strip(), password_field=password, submit="Log in"
         )
 
         login_response = session.post(
             self.__host_config[host]["WEB_URL"], data=login_data, allow_redirects=True
         )
 
-        if "Invalid username or password" in login_response.text:
-            logger.error("Login failed: Invalid username/password")
-            raise Exception(f"Invalid username/password for {host}")
         login_response.raise_for_status()
-        logger.debug("Login successful")
+        for message in (
+            "Invalid username or password",
+            "Please enter username.",
+            "Please enter password.",
+            "The login window has expired - please resubmit credentials.",
+        ):
+            if message in login_response.text:
+                raise Exception(f"Failed to log in to {host}: {message}")
         return session
 
     def get_rest_url(self, host):
