@@ -487,6 +487,27 @@
       "host_path": "pubmlst_spneumoniae_seqdef"
     },
     {
+      "shortname": "spyogenes_1",
+      "host": "pubmlst",
+      "scheme_id": "11",
+      "type": "cgmlst",
+      "cite": [
+        {
+          "text": "Jolley & Maiden 2010, BMC Bioinformatics, 11:595",
+          "url": "https://www.biomedcentral.com/1471-2105/11/595/abstract",
+          "long": "This tool made use of the MLST website (https://pubmlst.org/) sited at the University of Oxford"
+        }
+      ],
+      "name": "S. pyogenes cgMLST v1.0",
+      "targets": [
+        {
+          "name": "Streptococcus pyogenes",
+          "taxid": 1314
+        }
+      ],
+      "host_path": "pubmlst_spyogenes_seqdef"
+    },
+    {
       "shortname": "suberis_1",
       "host": "pubmlst",
       "scheme_id": "8",
