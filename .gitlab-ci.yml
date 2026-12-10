@@ -1,0 +1,14 @@
+publish_to_github:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main" && $CI_COMMIT_REF_PROTECTED == "true"'
+  inherit:
+    variables: false
+  trigger:
+    project: cgps/pathogenwatch/github-publisher
+    branch: main
+    strategy: mirror
+    inputs:
+      repository: typing-databases
+    forward:
+      yaml_variables: false
+      pipeline_variables: false
